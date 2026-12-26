@@ -37,7 +37,7 @@ async function account(){
   if(confirm('로그아웃할까요?')){try{await request('/auth/v1/logout?scope=local',{},'json')}catch{}remember(null);location.reload()}
   return
  }
- popup('교사 · 학부모 로그인','<form><label>이메일<input type=email required autocomplete=username></label><label>비밀번호<input type=password required autocomplete=current-password></label><p>교회에서 등록한 계정으로 로그인하세요.</p><button class=save>로그인</button></form>')
+ popup('관리자 로그인','<form><label>이메일<input type=email required autocomplete=username></label><label>비밀번호<input type=password required autocomplete=current-password></label><p>주보 편집용 관리자 계정으로 로그인하세요.</p><button class=save>로그인</button></form>')
  $('form').onsubmit=async e=>{
   e.preventDefault()
   const [email,password,btn]=e.target.elements
@@ -57,30 +57,34 @@ async function read(){
  photoPaths=new Map()
  try{
   const [weeks,roles]=await Promise.all([rest('weeks',k),session?rest('roles'):[]])
-  const rank=roles[0]?.role||''
-  const family=rank?(await rest('family',k))[0]:null
+  const rank=roles[0]?.role==='admin'?'admin':''
+  if(session&&!rank){remember(null);alert('관리자 권한이 없는 계정입니다. 공개 주보는 바로 볼 수 있습니다.')}
+  const info=weeks[0]?.info||{}
+  const family=rank?(await rest('family',k))[0]:{roster:info.publicGroups||[],pictures:info.publicPhotos||[]}
   const fresh=new Map()
   for(const name of family?.pictures||[]){
    if(!/^\d{4}-\d\d-\d\d\/[a-f0-9-]+\.jpg$/.test(name))throw Error('사진 경로 오류')
-   const blob=await request(storage+'authenticated/kids-gallery/'+name,undefined,'blob')
+   let blob
+   try{blob=await request(storage+'authenticated/kids-gallery/'+name,undefined,'blob')}
+   catch(err){if(rank)throw err;fresh.failed=true;continue}
    if(id!==seq)return
    fresh.set(URL.createObjectURL(blob),name)
   }
   if(id!==seq)return
   photoPaths=fresh;role=rank;revision=weeks[0]?.revision||null
   d={...bulletin(false),title:'',verse:'',ref:'',news:[],...weeks[0]?.info,groups:family?.roster||[],photos:[...photoPaths.keys()]}
-  c=0;render()
+  c=0;render();if(fresh.failed)$('footer').insertAdjacentHTML('beforeend','<p>일부 사진을 불러오지 못했습니다.</p>')
   $('.edit').hidden=role!=='admin'
-  $('#accountButton').textContent=session?'로그아웃':'로그인'
+  $('#accountButton').textContent=session?'로그아웃':'관리자 로그인'
  }catch(err){
   if(id!==seq)return
-  $('#accountButton').textContent=session?'로그아웃':'로그인'
+  $('#accountButton').textContent=session?'로그아웃':'관리자 로그인'
   $('#page').innerHTML='<section>'+esc(err.message)+'<button onclick="read()">다시 시도</button></section>'
  }
 }
 async function save(data){
  const btn=$('.save');btn.disabled=true;btn.textContent='저장 중…'
- const {groups,photos,...content}=data
+ const {groups,photos,shareGroups,sharePhotos,...content}=data
  const files=[],week_date=key()
  try{
   if(photos.length>20)throw Error('주당 사진은 최대 20장입니다.')
@@ -92,6 +96,8 @@ async function save(data){
    await request(storage+'kids-gallery/'+name,blob)
    files.push(name)
   }
+  if(shareGroups)content.publicGroups=groups
+  if(sharePhotos)content.publicPhotos=files
   await request('/rest/v1/rpc/kids_save',{week_date,content,names_list:groups,files,previous:revision})
   const removed=[...photoPaths.values()].filter(x=>!files.includes(x))
   if(removed.length)try{await request(storage+'kids-gallery',{prefixes:removed},'json',false,'DELETE')}catch{alert('주보는 저장됐지만 기존 사진 파일은 저장소에서 삭제해야 합니다.')}

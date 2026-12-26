@@ -3,7 +3,7 @@ const paths={list:'M9 6h12M9 12h12M9 18h12M3 6h1M3 12h1M3 18h1',prev:'M15 6l-6 6
 const icon=k=>'<svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="'+paths[k]+'"/></svg>'
 $('.edit').insertAdjacentHTML('afterbegin',icon('pen'));document.querySelectorAll('.date button').forEach((b,i)=>b.innerHTML=icon(i?'next':'prev'))
 let day=new Date(new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'})+'T00:00:00Z');day.setUTCDate(day.getUTCDate()+(7-day.getUTCDay())%7)
-const key=()=>day.toISOString().slice(0,10),current=key(),names=['주보','공지사항','우리 반','사진첩','예배순서','외울 말씀']
+const key=()=>day.toISOString().slice(0,10),current=key(),names=['주보','공지사항','유치부 반 편성','사진첩','예배순서','외울 말씀']
 let tab=0,c=0,d,photos
 
 
@@ -13,16 +13,21 @@ function move(n){day.setUTCDate(day.getUTCDate()+n);read()}
 function go(i){tab=i;render();scrollTo(0,0)}
 function section(i,body){return '<section><div class=flex><h2>'+icon(['','notice','group','photo'][i])+names[i]+'</h2>'+(tab?'':'<button class=more onclick="go('+i+')">전체보기 '+icon('next')+'</button>')+'</div>'+body+'</section>'}
 const empty='<div class=empty>아직 등록된 내용이 없어요.</div>'
+function groupName(value){
+ return String(value??'').trim().slice(0,24)||'유치부 반 편성'
+}
 function render(){
+ names[2]=esc(groupName(d.groupTitle))
+ labelsById.group=names[2]
 $('nav').innerHTML=[0,4,5,1,2,3].map(i=>'<button class="'+(tab===i?'on':'')+'" onclick="go('+i+')">'+names[i]+'</button>').join('')
 $('h1').textContent=day.getUTCFullYear()+'년 '+(day.getUTCMonth()+1)+'월 '+day.getUTCDate()+'일 주일'
 let hero='<div class=hero><div class=label>'+icon('book')+' 이번 주 말씀</div><strong>'+esc(d.title||'주보 준비 중이에요')+'</strong><div class=verse>'+esc(d.verse)+'</div><div class=ref>'+esc(d.ref)+'</div></div>'
 let news=section(1,d.news.slice(0,tab?undefined:3).map(([tag,title],i)=>'<button class=row onclick="notice('+i+')"><b class="tag t'+i%3+'">'+esc(tag)+'</b><span>'+esc(title)+'</span>'+icon('next')+'</button>').join('')||empty)
 let group=section(2,d.groups.length?'<div class=tabs>'+d.groups.map(([n],i)=>'<button class="'+(i===c?'on':'')+'" onclick="c='+i+';render()">'+esc(n)+'</button>').join('')+'</div>'+d.groups.map(([n,t,k],i)=>i===c?'<div class=teacher><span class=avatar>👩🏻‍🏫</span>'+esc(t)+' 선생님</div><div class=kids><small>친구들</small>'+esc(k.split(',').map(x=>x.trim()).join(' · '))+'</div>':'').join(''):empty)
 let gallery=section(3,d.photos.length?'<div class=photos>'+d.photos.slice(0,tab?undefined:3).map((p,i)=>'<button onclick="showPhoto('+i+')"><img alt="활동 사진 '+(i+1)+'" src="'+p+'"></button>').join('')+'</div>':empty)
-if(!role){
-const locked='<section><h2>우리 반 · 사진첩</h2><p>'+(session?'계정 승인을 기다리고 있습니다.':'등록된 가족과 선생님만 열람할 수 있어요.')+'</p>'+(session?'':'<button class=save onclick="account()">로그인</button>')+'</section>'
-group=locked.replace('우리 반 · 사진첩','우리 반');gallery=locked.replace('우리 반 · 사진첩','사진첩')
+if(role==='admin'){
+ group=group.replace('</h2>','</h2><small>'+(Array.isArray(d.publicGroups)?'공개':'비공개')+'</small>')
+ gallery=gallery.replace('</h2>','</h2><small>'+(Array.isArray(d.publicPhotos)?'공개':'비공개')+'</small>')
 }
 $('#page').innerHTML=tab===0 ? homeView({hero,news,group,gallery,...worship(true)},d.layout) :
  tab>=4?worship():[null,news,group,gallery][tab]
@@ -37,17 +42,26 @@ $('#'+id).insertAdjacentHTML('beforeend','<fieldset>'+labels.map((s,i)=>'<label>
 function edit(){
 if(role!=='admin')return
 photos=d.photos.slice()
-popup($('h1').textContent+' 편집','<small>우리 반과 사진첩은 승인 회원 전체가 볼 수 있습니다. 나머지는 인터넷에 공개됩니다.</small><form><details class="editor arrange"><summary>주보 배치 변경</summary><small>끌어서 놓거나 위아래 버튼으로 옮기세요. 저장하면 이번 주 주보에 반영됩니다.</small><div id="placement"></div><button type=button onclick="resetOrder()">기본 순서로 되돌리기</button></details><button type=button onclick="fillWeek(false)">지난주 복사 (사진 제외)</button><button type=button onclick="fillWeek(true)">45과 예시 불러오기</button><label>말씀 제목<input id=title value="'+esc(d.title)+'"></label><label>말씀 본문<textarea id=verse>'+esc(d.verse)+'</textarea></label><label>성경 구절<input id=ref value="'+esc(d.ref)+'"></label><h3>공지사항</h3><div id=news></div><button type=button onclick="block(\'news\')">＋ 공지 추가</button><h3>회원 전용 · 우리 반</h3><div id=groups></div><button type=button onclick="block(\'groups\')">＋ 반 추가</button><h3>사진첩</h3><div id=pics class=photos></div><label>사진 추가<input id=upload type=file accept="image/*" multiple></label><button class=save style="width:100%;margin-top:20px">주보 저장 및 게시</button></form>')
+popup($('h1').textContent+' 편집','<small>주보는 로그인 없이 열립니다. 반 편성과 사진은 아래에서 공개 범위를 선택하세요.</small><form><label>반 편성 메뉴 제목<input maxlength=24 id=groupTitle value="'+esc(groupName(d.groupTitle))+'"></label><div class=visibility><strong>이번 주 공개 설정</strong><label><input type=checkbox id=shareGroups>반 편성 공개 (교사·아이들 이름 포함)</label><label><input type=checkbox id=sharePhotos>사진첩 공개 (이번 주 사진 전체)</label><small>체크한 자료는 인터넷에서 누구나 볼 수 있습니다. 공개 동의를 받은 자료만 게시하세요. 체크를 해제하고 저장하면 관리자만 볼 수 있습니다.</small></div><details class="editor arrange"><summary>주보 배치 변경</summary><small>끌어서 놓거나 위아래 버튼으로 옮기세요. 저장하면 이번 주 주보에 반영됩니다.</small><div id="placement"></div><button type=button onclick="resetOrder()">기본 순서로 되돌리기</button></details><button type=button onclick="fillWeek(false)">지난주 복사 (사진 제외)</button><button type=button onclick="fillWeek(true)">45과 예시 불러오기</button><label>말씀 제목<input id=title value="'+esc(d.title)+'"></label><label>말씀 본문<textarea id=verse>'+esc(d.verse)+'</textarea></label><label>성경 구절<input id=ref value="'+esc(d.ref)+'"></label><h3>공지사항</h3><div id=news></div><button type=button onclick="block(\'news\')">＋ 공지 추가</button><h3>반 편성 관리</h3><div id=groups></div><button type=button onclick="block(\'groups\')">＋ 반 추가</button><h3>사진첩</h3><div id=pics class=photos></div><label>사진 추가<input id=upload type=file accept="image/*" multiple></label><button class=save style="width:100%;margin-top:20px">주보 저장 및 게시</button></form>')
+$('#shareGroups').checked=Array.isArray(d.publicGroups)
+$('#sharePhotos').checked=Array.isArray(d.publicPhotos)
+$('#groupTitle').oninput=()=>{labelsById.group=esc(groupName($('#groupTitle').value));drawOrder()}
+labelsById.group=esc(groupName(d.groupTitle))
 draftOrder=normalizeOrder(d.layout);drawOrder();worshipForm();for(let id of ['news','groups'])d[id].forEach(a=>block(id,a))
 thumbs()
 $('#upload').onchange=async e=>{
 let btn=$('.save'),list=photos;btn.disabled=true
 try{for(let f of e.target.files){let b=await createImageBitmap(f),s=Math.min(1,1500/Math.max(b.width,b.height)),canvas=document.createElement('canvas');canvas.width=b.width*s;canvas.height=b.height*s;canvas.getContext('2d').drawImage(b,0,0,canvas.width,canvas.height);b.close();list.push(canvas.toDataURL('image/jpeg',.85))}}catch{alert('읽을 수 없는 사진입니다. JPG나 PNG로 다시 선택해 주세요.')}finally{if(list===photos&&dlg.open&&$('#pics'))thumbs();btn.disabled=false;e.target.value=''}}
 $('form').onsubmit=e=>{e.preventDefault();if($('.save').disabled)return
-let data={photos,layout:draftOrder.slice()}
+let data={photos,layout:draftOrder.slice(),groupTitle:groupName($('#groupTitle').value),shareGroups:$('#shareGroups').checked,sharePhotos:$('#sharePhotos').checked}
 for(let id of ['title','verse','ref'])data[id]=$('#'+id).value
 for(let id of ['news','groups'])data[id]=Array.from(document.querySelectorAll('#'+id+' fieldset'),f=>Array.from(f.querySelectorAll('input,textarea'),x=>x.value.trim()))
-saveWorship(data);save(data)}}
+saveWorship(data)
+const exposed=[]
+if(data.shareGroups&&data.groups.length)exposed.push('반 편성 '+data.groups.length+'개 반의 전체 명단')
+if(data.sharePhotos&&photos.length)exposed.push('사진 '+photos.length+'장')
+if(exposed.length&&!confirm(exposed.join(' 및 ')+'을 누구나 로그인 없이 볼 수 있게 게시할까요?'))return
+save(data)}}
 function thumbs(){$('#pics').innerHTML=photos.map((p,i)=>'<div><img src="'+p+'" alt="사진"><button type=button onclick="photos.splice('+i+',1);thumbs()">삭제</button></div>').join('')}
 dlg.addEventListener('cancel',e=>{if(dlg.querySelector('.save:disabled'))e.preventDefault()})
 dlg.addEventListener('click',e=>{if(dlg.querySelector('.save:disabled')){e.preventDefault();e.stopPropagation()}},true)
@@ -65,12 +79,15 @@ async function fillWeek(example){
    if(key()!==here||!dlg.open||target!==$('form')||$('.save').disabled)return
    d={...weeks[0].info,groups:families[0]?.roster||[],photos:old.photos}
   }
+  if(example)d.groupTitle=old.groupTitle
+  d.publicGroups=old.publicGroups
+  d.publicPhotos=old.publicPhotos
   dlg.close();edit()
  }catch(err){alert(err.message)}finally{d=old}
 }
 
-// Only the ordered identifiers are public. Private sections still require a member.
-const labelsById={hero:'이번 주 말씀',order:'예배순서',help:'예배 섬김이',memory:'외울 말씀',news:'공지사항',group:'우리 반',gallery:'사진첩'}
+// Public layout is independent of the publication settings.
+const labelsById={hero:'이번 주 말씀',order:'예배순서',help:'예배 섬김이',memory:'외울 말씀',news:'공지사항',group:'유치부 반 편성',gallery:'사진첩'}
 const defaults=Object.keys(labelsById)
 let draftOrder=[], dragFrom=null
 function normalizeOrder(value){
