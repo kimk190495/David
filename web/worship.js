@@ -13,11 +13,12 @@ const specs={order:['예배순서','순서','내용','담당'],helpers:['예배 
 function tableFor(key){
  return d[key].length?'<table><thead><tr>'+specs[key].slice(1).map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+d[key].map(row=>'<tr>'+row.map(x=>'<td>'+esc(x)+'</td>').join('')+'</tr>').join('')+'</tbody></table>':empty
 }
-function worship(){
+function worship(parts=false){
  let order='<section><h2>'+icon('list')+'예배순서</h2>'+((d.time||d.leader)?'<div class=service>'+[d.time,d.leader?'인도 · '+d.leader:''].filter(Boolean).map(x=>'<span>'+esc(x)+'</span>').join('')+'</div>':'')+
  (d.order.map(([a,b,c])=>'<div class=step><div><b>'+esc(a)+'</b><span>'+esc(c)+'</span></div>'+(b?'<div class=detail>'+esc(b)+'</div>':'')+'</div>').join('')||empty)+'</section>'
  let help='<section><h2>'+icon('group')+'예배 섬김이</h2>'+tableFor('helpers')+'</section>'
  let memory='<section class=memory><h2>'+icon('book')+'아이들과 함께 외울 말씀</h2><div class=passage>'+esc(d.memory)+'</div>'+(d.lines.map(([en,ko])=>'<div class=phrase><span lang=en>'+esc(en)+'</span>'+esc(ko)+'</div>').join('')||empty)+(d.words.length?'<details '+(tab===5?'open':'')+'><summary>핵심 단어와 발음 가이드</summary>'+tableFor('words')+'</details>':'')+'</section>'
+ if(parts)return {order,help,memory}
  return tab===5?'<div class=solo>'+memory+'</div>':'<div class="grid worship">'+order+'<div>'+help+(tab===4?'':memory)+'</div></div>'
 }
 function addItem(k,row=[]){
